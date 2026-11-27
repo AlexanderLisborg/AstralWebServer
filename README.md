@@ -3,7 +3,9 @@ A simple web server implemented in C. Done mainly as practice for interfacing wi
 
 # Dependencies
 CMake version >= 3.31.6 required
+
 Appropriate build program (e.g. make or ninja) required
+
 C compiler with C23 support required.
 
 # Build
