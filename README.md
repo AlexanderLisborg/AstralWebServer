@@ -14,5 +14,18 @@ Builds have not been extensively tested. Should work on linux. Works on antiX.
 cmake -B build
 cd build
 make
-./server
 ```
+
+# Run
+```
+./server [-d basedir] [-p port] [-t threads] [-b buffers] [-s schedalg]
+```
+Defaults are: 
+- basedir = "../html"
+- port = 10000
+- threads = 1
+- buffers = 1
+- schedalg = FIFO
+
+## Test
+Assuming default command line args, visit localhost:10000/tests/canvas.html

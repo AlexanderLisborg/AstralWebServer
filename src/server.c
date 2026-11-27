@@ -51,7 +51,7 @@ int main(int argc, char *argv[]) {
 		logFileName = optarg;
 		break;
 	default:
-	    fprintf(stderr, "usage: wserver [-d basedir] [-p port] [-t threads] [-b buffers] [-s schedalg]\n");
+	    fprintf(stderr, "usage: server [-d basedir] [-p port] [-t threads] [-b buffers] [-s schedalg]\n");
 	    exit(1);
 	}
 	// Change directory
