@@ -11,6 +11,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_executable(server)
 
+set_property(TARGET server PROPERTY C_STANDARD 23)
+
 target_sources(server
     PRIVATE
         src/astral_mime.c
