@@ -13,6 +13,7 @@ add_executable(server)
 
 target_sources(server
     PRIVATE
+        src/astral_mime.c
         src/astral_error.c
         src/socket_helper.c
         src/http_helper.c
@@ -21,9 +22,11 @@ target_sources(server
         FILE_SET HEADERS
         BASE_DIRS include
         FILES
+            include/astral_global.h
             include/astral_error.h
             include/http_helper.h
             include/socket_helper.h
+            include/astral_mime.h
             
 )
 

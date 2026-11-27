@@ -27,6 +27,7 @@
     GEN(E_PATHMAP_ENTRY_VALUE_TOO_LONG) \
     GEN(E_PATHMAP_ENTRY_KEY_IS_EMPTY) \
     GEN(E_PATHMAP_ENTRY_VALUE_IS_EMPTY) \
+    GEN(E_MIME_TYPE_NOT_FOUND) \
 
 // All errors should be handled without crashing. (non-fatal)
 // For fatal errors, use enforce.
@@ -42,6 +43,8 @@ extern const char* astralErrorStr[NUMBER_OF_ASTRAL_ERRORS];
 // get excluded when DEBUG is unset. Use to define scenarios 
 // where the program should crash. Unexpected behavior 
 // should crash the server. This may be extended to also log.
+// TODO : Add arbitrairly many arguments such that detailed
+// descriptions can be given. Maybe as formatted string.
 #define enforce(expression,description)  \
     ({if(expression);else{fprintf(stderr,"%s:%u: fatal error '%s' exiting...\n", __FILE__, __LINE__, (description)); exit(1);}})
 

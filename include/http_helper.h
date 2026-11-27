@@ -2,12 +2,7 @@
 #define __http_helper__
 
 #include "span.h"
-
-// Arbitrary macro values, may be subject to change
-#define ASTRAL_MAX_URI_LENGTH 1024
-#define ASTRAL_MAX_REQUEST_LENGTH 2048
-#define ASTRAL_MAX_RESOURCE_SIZE 1073741824 // 1 GB
-#define ASTRAL_READ_CHUNK_SIZE 2097152 // 2 MB
+#include "astral_global.h"
 
 typedef struct pathmapping{
 	char key[ASTRAL_MAX_URI_LENGTH];

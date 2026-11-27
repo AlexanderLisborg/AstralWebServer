@@ -7,6 +7,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <errno.h>
 
 
 char defaultRoot[] = "../html";
@@ -80,6 +81,9 @@ int main(int argc, char *argv[]) {
 
 		char *readBuffer = (char*) malloc(MAX_HTTP_REQUEST_SIZE);
     	int readBytes = read(connectionSocketFd,readBuffer,MAX_HTTP_REQUEST_SIZE);
+		if(readBytes==-1){
+			printf("Errno = %d",errno);
+		}
 		printf("Read %d bytes : %s \n",readBytes,readBuffer);
 		// Blocking enqueue TODO: Pass file size so 
 		// Shortest File First scheduling works

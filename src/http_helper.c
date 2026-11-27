@@ -1,6 +1,7 @@
 
 #include "astral_error.h"
 #include "http_helper.h"
+#include "astral_mime.h"
 
 #include <errno.h>
 #include <string.h>
@@ -11,16 +12,16 @@
 
 // HTTP/1.0 syntax sourced from https://www.w3.org/Protocols/HTTP/1.0/spec.html#Request
 
-int _serve_resource(int socketFd, char_span_t uri, pathmap_t * pathmap);
-void _serve_error(int socketFd, astral_error_t error);
-int _serve_fd(int const socketFd, int const fileFd, unsigned int const bufferSize,unsigned int const fileSize);
-int _parse_header(http_header_args_t *header,char* request);
+int _serve_resource(int const socketFd, char_span_t const uri, pathmap_t * const pathmap);
+void _serve_error(int const socketFd, astral_error_t const error);
+int _serve_fd(int const socketFd, int const fileFd, unsigned int const bufferSize,unsigned int const fileSize, char * const mimeTypeName);
+int _parse_header(http_header_args_t * const header,char* const request);
 
-int _check_uri(char_span_t uri);
-int _make_path_ALLOCATE(char** const pathALLOCATE, char_span_t uri,pathmap_t pathmap);
-int _check_path(char * const path, unsigned int pathLength);
-int _make_stat(struct stat * statBuffer, char * const path);
-int _check_stat(struct stat * statBuffer);
+int _check_uri(char_span_t const uri);
+int _make_path_ALLOCATE(char** const pathALLOCATE, char_span_t const uri,pathmap_t const pathmap);
+int _check_path(char * const path, unsigned int const pathLength);
+int _make_stat(struct stat * const statBuffer, char * const path);
+int _check_stat(struct stat * const statBuffer);
 int _check_access(char * const path);
 
 // parses HTTP header, serves the requested resource (if it
@@ -28,7 +29,7 @@ int _check_access(char * const path);
 // If an error occurs during this process, always serve a 
 // standard error page response as to not expose sensitive 
 // information to the requester.
-int handle_http_request(int fd, char* request,pathmap_t * pathmap){
+int handle_http_request(int const fd, char* const request,pathmap_t * const pathmap){
 	http_header_args_t header = {0};
 	_parse_header(&header,request);
 	// if GET method with nonempty args, handle.
@@ -49,7 +50,7 @@ int handle_http_request(int fd, char* request,pathmap_t * pathmap){
 // of the http_header_args struct accordingly. The values
 // in the struct can hereafter be used to handle the request
 // appropriately.
-int _parse_header(http_header_args_t *header,char* request){
+int _parse_header(http_header_args_t * const header,char* const request){
 	int i = 0;
 	if(strncmp(request,"GET ",4)==0){
 		header->method = GET;
@@ -80,7 +81,7 @@ int _parse_header(http_header_args_t *header,char* request){
 // Perform verious checks on the uri and derived path such that
 // resources outside the root folder is not served and such that
 // relevant errors are printed to the server admin when access fails.
-int _serve_resource(int socketFd, char_span_t uri, pathmap_t * pathmap){
+int _serve_resource(int const socketFd, char_span_t const uri, pathmap_t * const pathmap){
 	int suc = _check_uri(uri);
 	if(suc!=0){
 		_serve_error(socketFd,suc);
@@ -90,6 +91,15 @@ int _serve_resource(int socketFd, char_span_t uri, pathmap_t * pathmap){
 	// Construct path according to URI
 	char* path;
 	int pathLength = _make_path_ALLOCATE(&path, uri, *pathmap);
+	
+	// Find filename by what is after the last /
+	char *fileName;
+	for(int i = pathLength ; i >= 0 ; i--){
+		if(path[i]=='/'){
+			fileName=(path+i+1);
+			break;
+		}
+	}
 	
 	// Read file info into statBuffer.
 	// TODO: fix rare race condition:
@@ -117,19 +127,24 @@ int _serve_resource(int socketFd, char_span_t uri, pathmap_t * pathmap){
 		return suc;
 	}
 
-	// Read content, pass into fd.
-	int fileFd = open(path,O_RDONLY);
-	enforce(fileFd>=0,"Failed opening requested file.");
-	suc = _serve_fd(socketFd,fileFd,ASTRAL_READ_CHUNK_SIZE,statBuffer.st_size);
-	if(suc != 0){
+	// Find mime name
+	char *mimeName = (char*) malloc(200*sizeof(char));
+	suc = find_mime_name(fileName,&mimeName);
+	if(suc!=0){
 		_serve_error(socketFd,suc);
 		return suc;
 	}
+
+	// Read content, pass into fd.
+	int fileFd = open(path,O_RDONLY);
+	enforce(fileFd>=0,"Failed opening requested file.");
+	_serve_fd(socketFd,fileFd,ASTRAL_READ_CHUNK_SIZE,statBuffer.st_size,mimeName);
+	
 	return 0; //Success
 }
 
 // Serve standard error page.
-void _serve_error(int socketFd, astral_error_t error){
+void _serve_error(int const socketFd, astral_error_t const error){
 	fprintf(stdout,"Served standard error page. Cause: %s\n",astralErrorStr[error]);
 	//TODO : Evaluate strings at compile time rather than run time.
 	char errorPageFallback[512];
@@ -157,21 +172,28 @@ void _serve_error(int socketFd, astral_error_t error){
 // Reads file in chunks of bufferSize at a time and sends
 // all data to socketFd. Closes socketFd and returns 0
 // on success. Returns astral error code on error.
-int _serve_fd(int const socketFd, int const fileFd, unsigned int const bufferSize,unsigned int const fileSize){
-	char headerBuf[512];
+int _serve_fd(
+	int const socketFd, 
+	int const fileFd, 
+	unsigned int const bufferSize,
+	unsigned int const fileSize, 
+	char* const mimeTypeName
+){
+	unsigned int const headerBufSize = 512;
+	char headerBuf[headerBufSize];
 	//TODO: Evaluate string at compile time rather tan run time.
 	sprintf(headerBuf, ""
 		"HTTP/1.0 200 OK\r\n"
 		"Server: WebServer\r\n"
 		"Content-Length: %u\r\n"
-		"Content-Type: text/html\r\n\r\n"
-	,fileSize);
-	int sc = send(socketFd,headerBuf,strnlen(headerBuf,512),MSG_MORE);
+		"Content-Type: %s\r\n\r\n"
+	,fileSize,mimeTypeName);
+	int sc = send(socketFd,headerBuf,strnlen(headerBuf,headerBufSize),MSG_MORE);
 	// TODO: Handle error instead of crashing
-	enforce(sc==strnlen(headerBuf,512), "Failed writing to socket.");
-	char readWriteBuffer[ASTRAL_MAX_REQUEST_LENGTH];
+	enforce(sc==strnlen(headerBuf,headerBufSize), "Failed writing to socket.");
+	char readWriteBuffer[bufferSize];
 	for(int i = 0; 
-		i < (ASTRAL_MAX_RESOURCE_SIZE/ASTRAL_READ_CHUNK_SIZE);
+		i < (ASTRAL_MAX_RESOURCE_SIZE/bufferSize);
 		i++
 	){
 		int rc = read(fileFd,readWriteBuffer,bufferSize);
@@ -182,18 +204,19 @@ int _serve_fd(int const socketFd, int const fileFd, unsigned int const bufferSiz
 			enforce(close(socketFd)==0,"Failed to close socket.");
 			continue;
 		}
-		if(rc==0){ // EOF reached
+		else if(rc==0){ // EOF reached
 			return 0; // Success
 		}
 		else{ // Read error
 			return E_FILE_READ_FAILED;
 		}
 	}
+	return 0;
 }
 
 // Check uri length. On success, return 0. On failure, return
 // astral error code.
-int _check_uri(char_span_t uri){
+int _check_uri(char_span_t const uri){
 	// Check uri length
 	if(uri.length>ASTRAL_MAX_URI_LENGTH){
 		return E_URI_TOO_LONG;
@@ -206,7 +229,7 @@ int _check_uri(char_span_t uri){
 // mapped to a filepath in pathmap, allocate and set that path
 // instead. On success, return 0. On failure, return astral
 // error code. 
-int _make_path_ALLOCATE(char** const pathALLOCATE, char_span_t uri,pathmap_t pathmap){
+int _make_path_ALLOCATE(char** const pathALLOCATE, char_span_t const uri,pathmap_t const pathmap){
 	char* path=NULL;
 	for(int i = 0 ; i < pathmap.size ; i++){
 		if(strncmp(uri.head,pathmap.map[i].key,uri.length)==0){
@@ -245,7 +268,7 @@ int _make_path_ALLOCATE(char** const pathALLOCATE, char_span_t uri,pathmap_t pat
 
 // Check path for illegal escape sequence. On success, return 0.
 // On failure, return astral error code.
-int _check_path(char * const path, unsigned int pathLength){
+int _check_path(char * const path, unsigned int const pathLength){
 	// Check illegal escape sequence ".." in path.
 	if((memmem(path, pathLength, "..", 2)!=0 )){
 		return E_URI_ESCAPE_SEQUENCE_FOUND;
@@ -255,7 +278,7 @@ int _check_path(char * const path, unsigned int pathLength){
 
 // Try to read file information into statBuffer. On success,
 // return 0. On failure, return astral error code.
-int _make_stat(struct stat * statBuffer, char * const path){
+int _make_stat(struct stat * const statBuffer, char * const path){
 	// Init file stat for further checks
 	if(lstat(path,statBuffer)==-1){
 		switch(errno){ //TODO: Implement all possible lstat errors
@@ -268,7 +291,7 @@ int _make_stat(struct stat * statBuffer, char * const path){
 
 // Check stat for illegal filetype, illegal file size. 
 // On success, return 0. On failure, return astral error code.
-int _check_stat(struct stat * statBuffer){
+int _check_stat(struct stat * const statBuffer){
 	// Check if file is non-regular (socket,symbolic link, block device, directory, character device, FIFO)
 	if(!S_ISREG((*statBuffer).st_mode)){
 		return E_FILE_IS_NON_REGULAR;
