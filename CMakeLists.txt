@@ -19,7 +19,9 @@ target_sources(server
         src/astral_error.c
         src/socket_helper.c
         src/http_helper.c
-        src/server.c
+        src/astral_server.c
+        src/job_queue.c
+        src/application.c
     PRIVATE
         FILE_SET HEADERS
         BASE_DIRS include
@@ -29,6 +31,7 @@ target_sources(server
             include/http_helper.h
             include/socket_helper.h
             include/astral_mime.h
+            include/astral_server.h
             
 )
 

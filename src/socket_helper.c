@@ -17,7 +17,6 @@ int read_next_http_request(int const fd, char* const buffer,unsigned int const b
     // code. Exit if error cannot be handled.
     int suc = read(fd,buffer,nrOfBytesToRead);
     enforce(suc>=0,"Failed to read from connection socket.");
-    printf("Read %d bytes! \n",suc);
 }
 
 // Accept next incoming tcp connection (blocking). Return fd
