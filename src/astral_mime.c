@@ -1405,26 +1405,34 @@ int find_mime_name(char* const fileNameCStr,char ** const mimeTypeNameBuffer){
 	if(strncmp(fileNameCStr,".html",6)==0){memcpy(*mimeTypeNameBuffer,"text/html",10);return 0;}
 	else if(strncmp(fileNameCStr,".png",5)==0){memcpy(*mimeTypeNameBuffer,"img/png",8);return 0;}
 	else if(strncmp(fileNameCStr,".jpg",5)==0){memcpy(*mimeTypeNameBuffer,"img/jpg",8);return 0;}
+	else if(strncmp(fileNameCStr,".js",5)==0){memcpy(*mimeTypeNameBuffer,"text/javascript",16);return 0;}
 
-	// Search for mime type in list by going through each
-	// item, comparing strings. TODO: Optimize search.
-	for(int i = 0; i < NR_OF_MIME_TYPES ; i++){
-		char *elem=mimeEndings[i];
-		// Each entry in list is an array of c strings
-		// serparated by \0 s, ending of array is two
-		// consecutive \0\0. This loops through an entry.
-        while(1){
-			if(strcmp(ending,elem)==0){
-                memcpy(*mimeTypeNameBuffer,mimeNames[i],strlen(mimeNames[i])+1);
-            	return 0;
-			} else {
-                unsigned int toAdd =strlen(elem);
-                if(toAdd==0){break;}
-                elem += toAdd+1;
-				enforce(elem!=NULL,"mimeEndings buffer is constructed with incorrect syntax. Delimit possible file endings by \\0 and terminate with \\0\\0s for each entry.");	
+	// Perform search multiple times, removing one dot
+	// at a time.
+	while(1){
+		// Search for mime type in list by going through each
+		// item, comparing strings. TODO: Optimize search.
+		for(int i = 0; i < NR_OF_MIME_TYPES ; i++){
+			char *elem=mimeEndings[i];
+			// Each entry in list is an array of c strings
+			// serparated by \0 s, ending of array is two
+			// consecutive \0\0. This loops through an entry.
+			while(1){
+				if(strcmp(ending,elem)==0){
+					memcpy(*mimeTypeNameBuffer,mimeNames[i],strlen(mimeNames[i])+1);
+					return 0;
+				} else {
+					unsigned int toAdd =strlen(elem);
+					if(toAdd==0){break;}
+					elem += toAdd+1;
+					enforce(elem!=NULL,"mimeEndings buffer is constructed with incorrect syntax. Delimit possible file endings by \\0 and terminate with \\0\\0s for each entry.");	
+				}
 			}
 		}
-    }
+		ending = strchr(ending+1,'.');
+		printf("next: %s\n",ending);
+		if(ending==NULL) break;
+	}
     return E_MIME_TYPE_NOT_FOUND;
 }
 

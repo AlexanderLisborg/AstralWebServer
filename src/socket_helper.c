@@ -52,3 +52,21 @@ int instantiate_tcp_listener(int const port){
     enforce(suc<=0,"Tcp listener socket failure while waiting for connections.");
     return (unsigned int) listenerSocketFd;
 }
+
+// Socket shutdown sequence, source: https://blog.netherlabs.nl/articles/2009/01/18/the-ultimate-so_linger-page-or-why-is-my-tcp-not-reliable
+// Basically shut down write to socket, then flush any
+// potential incoming data and close only when incoming
+// data is empty.
+int fixed_close_socket(int socketFd){
+	shutdown(socketFd,SHUT_WR);
+	char tmpBuffer[4000];
+	for (int res;;){
+		res=read(socketFd, tmpBuffer, 4000);
+        //TODO: Fix random read failures when closing socket... errno 11...
+        enforce(res >= 0 , "Failed reading from TCP socket during closing.");
+        if(!res)
+            break;
+	}	
+	enforce(close(socketFd)==0, "Failed closing socket.");
+	return 0;
+}

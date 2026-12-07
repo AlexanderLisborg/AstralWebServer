@@ -8,13 +8,14 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/socket.h>
+#include <sys/sendfile.h>
 #include <unistd.h>
 
 // HTTP/1.0 syntax sourced from https://www.w3.org/Protocols/HTTP/1.0/spec.html#Request
 
 int _serve_resource(int const socketFd, char_span_t const uri, pathmap_t * const pathmap);
 void _serve_error(int const socketFd, astral_error_t const error);
-int _serve_fd(int const socketFd, int const fileFd, unsigned int const bufferSize,unsigned int const fileSize, char * const mimeTypeName);
+int _serve_fd(int const socketFd, int const fileFd, unsigned int const bufferSize,unsigned int const fileSize, char * const mimeTypeName, char* const contentEncoding);
 int _parse_header(http_header_args_t * const header,char* const request);
 
 int _check_uri(char_span_t const uri);
@@ -88,10 +89,20 @@ int _serve_resource(int const socketFd, char_span_t const uri, pathmap_t * const
 		return suc;
 	}
 
+	
+	// Find query string in URI. If found, replace ? with \0
+	// such that path is consistent. Also make query pointer
+	// point to the charater after where the ? was.
+	char *query = memchr(uri.head,'?',uri.length);
+	if(query!=NULL){
+		*query++ = '\0';
+	}
+
 	// Construct path according to URI
 	char* path;
 	int pathLength = _make_path_ALLOCATE(&path, uri, *pathmap);
 	
+	printf("Trying to serve resource %s\n",path);
 	// Find filename by what is after the last /
 	char *fileName;
 	for(int i = pathLength ; i >= 0 ; i--){
@@ -127,19 +138,38 @@ int _serve_resource(int const socketFd, char_span_t const uri, pathmap_t * const
 		return suc;
 	}
 
+
+	// Temporary hard coded implementation for serving brotil
+	// compressed files. TODO : Implement general soluton
+	// for compressed files. This requires a general solution
+	// for generating dynamic HTTP headers aswell as parsing
+	// HTTP headers since "accepted-encoding" header needs to
+	// be parsed.
+	char *contentEncoding = "";
+	char *compressionPart;
+	if((compressionPart = strstr(fileName,".br")) != NULL){
+		*compressionPart = '\0';
+		contentEncoding = "Content-Encoding: br\r\n";
+	}
+
 	// Find mime name
 	char *mimeName = (char*) malloc(200*sizeof(char));
+	char *contentType = (char*) malloc(250*sizeof(char));
 	suc = find_mime_name(fileName,&mimeName);
-	if(suc!=0){
-		_serve_error(socketFd,suc);
-		return suc;
+	if(suc==E_MIME_TYPE_NOT_FOUND){
+		*contentType = '\0';
+	} else {
+		sprintf(contentType,"Content-Type: %s\r\n",mimeName);
+	}
+	if(*contentEncoding!='\0'){
+		*compressionPart = '.';
 	}
 
 	// Read content, pass into fd.
 	int fileFd = open(path,O_RDONLY);
 	enforce(fileFd>=0,"Failed opening requested file.");
-	_serve_fd(socketFd,fileFd,ASTRAL_READ_CHUNK_SIZE,statBuffer.st_size,mimeName);
-	
+	_serve_fd(socketFd,fileFd,ASTRAL_READ_CHUNK_SIZE,statBuffer.st_size,contentType,contentEncoding);
+	printf("served file %s \n",fileName);
 	return 0; //Success
 }
 
@@ -166,7 +196,6 @@ void _serve_error(int const socketFd, astral_error_t const error){
 	// TODO: Handle error instead of crashing
 	enforce(sc1==strnlen(headerBuf,512), "Failed writing to socket.");
 	enforce(sc2==strnlen(errorPageFallback,512), "Failed writing to socket.");
-	enforce(close(socketFd)==0,"Failed to close socket.");
 }
 
 // Reads file in chunks of bufferSize at a time and sends
@@ -177,7 +206,8 @@ int _serve_fd(
 	int const fileFd, 
 	unsigned int const bufferSize,
 	unsigned int const fileSize, 
-	char* const mimeTypeName
+	char* const contentType,
+	char* const contentEncoding
 ){
 	unsigned int const headerBufSize = 512;
 	char headerBuf[headerBufSize];
@@ -186,33 +216,18 @@ int _serve_fd(
 		"HTTP/1.0 200 OK\r\n"
 		"Server: WebServer\r\n"
 		"Content-Length: %u\r\n"
-		"Content-Type: %s\r\n\r\n"
-	,fileSize,mimeTypeName);
+		"%s"
+		"%s"
+		"\r\n"
+	,fileSize,contentType,contentEncoding==NULL ? "" : contentEncoding);
 	int sc = send(socketFd,headerBuf,strnlen(headerBuf,headerBufSize),MSG_MORE);
 	// TODO: Handle error instead of crashing
-	enforce(sc==strnlen(headerBuf,headerBufSize), "Failed writing to socket.");
-	char readWriteBuffer[bufferSize];
-	for(int i = 0; 
-		i < (ASTRAL_MAX_RESOURCE_SIZE/bufferSize);
-		i++
-	){
-		int rc = read(fileFd,readWriteBuffer,bufferSize);
-		if(rc>0){ // Successful read
-			int sc = send(socketFd,readWriteBuffer,rc,MSG_MORE);
-			// TODO: Handle failed send instead of crashing
-			enforce(sc==rc,"Failed writing to socket.");
-			enforce(close(socketFd)==0,"Failed to close socket.");
-			continue;
-		}
-		else if(rc==0){ // EOF reached
-			return 0; // Success
-		}
-		else{ // Read error
-			return E_FILE_READ_FAILED;
-		}
-	}
+	enforce(sc==strnlen(headerBuf,headerBufSize), "Failed writing to socket.");	
+	sc = sendfile(socketFd,fileFd,NULL,fileSize);
+	if(sc!=fileSize){return E_FILE_SEND_FAILED;}
 	return 0;
 }
+
 
 // Check uri length. On success, return 0. On failure, return
 // astral error code.
@@ -244,24 +259,27 @@ int _make_path_ALLOCATE(char** const pathALLOCATE, char_span_t const uri,pathmap
 				}
 				pathLen++;
 			}
-
-			path = (char*) malloc(sizeof(char)*pathLen);
+			// Allocate memory with space for string terminator.
+			path = (char*) malloc(sizeof(char)*(pathLen+1));
 			enforce(path!=NULL,"Failed malloc.");
 			strncpy(path+(valueLen-pathLen),pathmap.map[i].value,valueLen);
-			
 			// Since all paths are relative, add . or ./ 
 			// automatically if the mapped to path does 
 			// not contain them
 			if(pathLen-valueLen == 1){*path='.';}
 			else if(pathLen-valueLen == 2){*path='.'; *(path+1)='/';}
+			// Insert string terminator at end
+			path[pathLen+1] = '\0';
 			*pathALLOCATE = path;
 			return pathLen;
 		}
 	}
-	path = (char*) malloc(sizeof(char)*(uri.length+1));
+	path = (char*) malloc(sizeof(char)*(uri.length+2));
 	enforce(path!=NULL, "Failed malloc.");
 	strncpy(path+1,uri.head,uri.length);
+	// Construct beginning and string terminator of path.
 	*path = '.';
+	path[uri.length+1] = '\0';
 	*pathALLOCATE = path;
 	return (uri.length+1);
 }

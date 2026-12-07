@@ -27,8 +27,9 @@ int main(int argc, char *argv[]) {
 	int jobQueueCapacity = 1;
 	char* logFileName = NULL;
 	enum SCHEDALG schedalg = FIFO;
+	char useTLS = 0;
     
-    while ((c = getopt(argc, argv, "d:p:t:b:s:")) != -1)
+    while ((c = getopt(argc, argv, "d:p:t:b:s:f")) != -1)
 	switch (c) {
 	case 'd':
 	    rootDir = optarg;
@@ -46,6 +47,9 @@ int main(int argc, char *argv[]) {
 		if(!strcmp(optarg,"SFF")){
 			schedalg = SFF;
 		}
+		break;
+	case 'f':
+		useTLS=1;
 		break;
 	case 'l':
 		logFileName = optarg;
@@ -74,17 +78,25 @@ int main(int argc, char *argv[]) {
 	}
 
     while (1) {
+		if(useTLS){
+			
+		}
 		int connectionSocketFd = accept_tcp_connection(listenerSocketFd);
 		// Note: Everything after the TCP connection has been established 
 		// can be done in worker threads instead of main thread...
 		set_socket_timeout(connectionSocketFd,3);
+		// Set SO_LINGER such that closing of the socket happens
+		// as expected. (close() and shutdown() will wait for socket 
+		// content to be sent before killing socket.)
+		int tmp = 1;
+		setsockopt(connectionSocketFd,SOL_SOCKET,SO_LINGER,&tmp,sizeof(tmp));
 
 		char *readBuffer = (char*) malloc(MAX_HTTP_REQUEST_SIZE);
     	int readBytes = read(connectionSocketFd,readBuffer,MAX_HTTP_REQUEST_SIZE);
 		if(readBytes==-1){
 			printf("Errno = %d",errno);
 		}
-		printf("Read %d bytes : %s \n",readBytes,readBuffer);
+		//printf("Read %d bytes : %s \n",readBytes,readBuffer);
 		// Blocking enqueue TODO: Pass file size so 
 		// Shortest File First scheduling works
 		job_queue_enqueue(q,connectionSocketFd,0xFFFFFFFF,readBuffer); 
@@ -97,7 +109,7 @@ void job_fun(int fd, char* readBuffer){
 	pathmap_t pathmap = {mapping,1};
 	handle_http_request(fd,readBuffer,&pathmap);
 	enforce(
-		close(fd),
+		fixed_close_socket(fd)==0,
 		"Failed closing socket."
 	);
 	free(readBuffer);

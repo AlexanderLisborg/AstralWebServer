@@ -19,5 +19,6 @@ int accept_tcp_connection(int const listenerSocketFd);
 // structs may be relevant
 int instantiate_tcp_listener(int const port);
 
+int fixed_close_socket(int socketFd);
 
 #endif // guard
