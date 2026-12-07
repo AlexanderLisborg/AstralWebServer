@@ -9,4 +9,14 @@
 #define ASTRAL_MAX_FILE_NAME_LENGTH 128
 #define MAX_HTTP_REQUEST_SIZE 8192
 
+typedef struct pathmapping{
+	char key[ASTRAL_MAX_URI_LENGTH];
+	char value[ASTRAL_MAX_URI_LENGTH];
+}pathmapping_t;
+
+typedef struct pathmap{
+	pathmapping_t* map;
+	unsigned int size;
+} pathmap_t;
+
 #endif // Guard

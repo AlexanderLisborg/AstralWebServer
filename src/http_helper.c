@@ -1,6 +1,8 @@
 
 #include "astral_error.h"
 #include "http_helper.h"
+#include "http_global.h"
+#include "http_header_parser.h"
 #include "astral_mime.h"
 
 #include <errno.h>
@@ -16,8 +18,6 @@
 int _serve_resource(int const socketFd, char_span_t const uri, pathmap_t * const pathmap);
 void _serve_error(int const socketFd, astral_error_t const error);
 int _serve_fd(int const socketFd, int const fileFd, unsigned int const bufferSize,unsigned int const fileSize, char * const mimeTypeName, char* const contentEncoding);
-int _parse_header(http_header_args_t * const header,char* const request);
-
 int _check_uri(char_span_t const uri);
 int _make_path_ALLOCATE(char** const pathALLOCATE, char_span_t const uri,pathmap_t const pathmap);
 int _check_path(char * const path, unsigned int const pathLength);
@@ -32,7 +32,7 @@ int _check_access(char * const path);
 // information to the requester.
 int handle_http_request(int const fd, char* const request,pathmap_t * const pathmap){
 	http_header_args_t header = {0};
-	_parse_header(&header,request);
+	parse_header(&header,request);
 	// if GET method with nonempty args, handle.
 	if(header.method==GET && 
 		header.resourceURI.head!=0 &&
@@ -47,35 +47,6 @@ int handle_http_request(int const fd, char* const request,pathmap_t * const path
 	}
 }
 
-// Parse http header, fill out the supplied instance 
-// of the http_header_args struct accordingly. The values
-// in the struct can hereafter be used to handle the request
-// appropriately.
-int _parse_header(http_header_args_t * const header,char* const request){
-	int i = 0;
-	if(strncmp(request,"GET ",4)==0){
-		header->method = GET;
-		i+=4;
-	}
-	int uriStart = i;
-	for(; i < ASTRAL_MAX_URI_LENGTH + uriStart ; i++){
-		if(request[i]==' '){
-			break;
-		}
-	}
-	if(i<=ASTRAL_MAX_URI_LENGTH+uriStart){
-		char_span_t sp = {(request + uriStart), i - uriStart};
-		header->resourceURI = sp;
-	}
-	i++;
-
-	if(strncmp((request+i),"HTTP/1.1",8)==0){
-		header->versionMajor=1;
-		header->versionMinor=1;
-		i+=8;
-	}
-	return 0;
-}
 
 // Try to serve a requested resource. If the uri is mapped to
 // a filepath in pathmap, try to serve that file instead. 
@@ -169,7 +140,7 @@ int _serve_resource(int const socketFd, char_span_t const uri, pathmap_t * const
 	int fileFd = open(path,O_RDONLY);
 	enforce(fileFd>=0,"Failed opening requested file.");
 	_serve_fd(socketFd,fileFd,ASTRAL_READ_CHUNK_SIZE,statBuffer.st_size,contentType,contentEncoding);
-	printf("served file %s \n",fileName);
+	printf("served file %s over http\n",fileName);
 	return 0; //Success
 }
 

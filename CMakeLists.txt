@@ -21,6 +21,8 @@ target_sources(server
         src/http_helper.c
         src/astral_server.c
         src/job_queue.c
+        src/http_header_parser.c
+        src/http_header_factory.c
         src/application.c
     PRIVATE
         FILE_SET HEADERS
@@ -32,6 +34,10 @@ target_sources(server
             include/socket_helper.h
             include/astral_mime.h
             include/astral_server.h
+            include/http_global.h
+            include/http_header_factory.h
+            include/http_header_parser.h
+            include/https_helper.h
             
 )
 
