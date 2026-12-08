@@ -4,11 +4,8 @@
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdlib.h>
-#include <assert.h>
-#include <fcntl.h>
-#include <unistd.h>
-
-
+#include <openssl/ssl.h>
+#include "astral_global.h"
 // Michael Scott concurrent queue with separate 
 // mutexes for head and tail. Modified as a job queue.
 
@@ -23,6 +20,8 @@ typedef struct job{
     int fd;
     char* line;
     int size;
+    enum PROTOCOL proto;
+    SSL * ssl;
     struct job* next;
 }job_t;
 
@@ -31,7 +30,7 @@ typedef struct job_queue_t{
     sem_t enqueueAccess;
     job_t *head;
     job_t *tail;
-    void(*jobFun) (int,char*);
+    void(*jobFun) (int,char*,enum PROTOCOL,SSL *);
     enum SCHEDALG schedalg;
     pthread_mutex_t headMutex;
     pthread_mutex_t tailMutex;
@@ -40,8 +39,8 @@ typedef struct job_queue_t{
 }job_queue_t;
 
 void job_queue_block_enqueues_and_wait_until_empty(job_queue_t *q);
-int job_queue_init(job_queue_t *const q, void (*jobFun) (int,char*) ,int capacity,enum SCHEDALG schedalg,char* logFileName);
-int job_queue_enqueue(job_queue_t * q, int fd, int jobSize,char* line);
+int job_queue_init(job_queue_t *const q, void (*jobFun) (int const, char*,enum PROTOCOL,SSL *) ,int capacity,enum SCHEDALG schedalg,char* logFileName);
+int job_queue_enqueue(job_queue_t * q, int fd, int jobSize,char* line,enum PROTOCOL proto, SSL * ssl);
 int job_queue_execute(job_queue_t * const q);
 /*
 void append_log(char *buf, int stage, char *reqLine, int id, double now, double arrival) {

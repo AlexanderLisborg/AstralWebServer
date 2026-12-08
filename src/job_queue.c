@@ -1,4 +1,8 @@
 #include "job_queue.h"
+#include "astral_error.h"
+
+#include <fcntl.h>
+#include <unistd.h>
 
 void job_queue_block_enqueues_and_wait_until_empty(job_queue_t *q){
     pthread_mutex_lock(&(q->tailMutex));
@@ -9,7 +13,7 @@ void job_queue_block_enqueues_and_wait_until_empty(job_queue_t *q){
     pthread_mutex_unlock(&(q->tailMutex));
 }
 
-int job_queue_init(job_queue_t *const q, void (*jobFun) (int,char*) ,int capacity,enum SCHEDALG schedalg,char* logFileName){
+int job_queue_init(job_queue_t *const q, void (*jobFun) (int const, char*, enum PROTOCOL, SSL *) ,int capacity,enum SCHEDALG schedalg,char* logFileName){
     int log_fd = -1;
     if (logFileName) {
         close(open(logFileName, O_WRONLY | O_CREAT | O_APPEND, 0644));
@@ -21,24 +25,26 @@ int job_queue_init(job_queue_t *const q, void (*jobFun) (int,char*) ,int capacit
         default: q-> schedalg = FIFO;
     }
     q->jobFun = jobFun;
-    assert(!sem_init(&(q->dequeueAccess), 0, 0)); // TODO: replace assert with ass 
-    assert(!sem_init(&(q->enqueueAccess), 0, capacity)); // TODO: replace assert with ass
+    enforce(!sem_init(&(q->dequeueAccess), 0, 0),"Semaphore failure."); 
+    enforce(!sem_init(&(q->enqueueAccess), 0, capacity), "Semaphore failure.");
     pthread_mutex_init(&(q->headMutex),NULL); 
     pthread_mutex_init(&(q->tailMutex),NULL);
     pthread_cond_init(&(q->waitUntilEmpty),NULL);
 }
 
-int job_queue_enqueue(job_queue_t * q, int fd, int jobSize,char* line){
+int job_queue_enqueue(job_queue_t * q, int fd, int jobSize,char* line, enum PROTOCOL proto, SSL * ssl){
     if (q->logFileName) {
         int logFd =open(q->logFileName, O_WRONLY | O_CREAT | O_APPEND, 0644);
     }
     sem_wait(&(q->enqueueAccess));
     job_t *tmp = (job_t*) malloc(sizeof(job_t));
-    assert(tmp!=NULL);// TODO: replace assert with ass 
+    enforce(tmp!=NULL,"Failed malloc."); 
     tmp -> next = NULL;
     tmp -> size = jobSize;
     tmp -> line = line;
     tmp -> fd = fd;
+    tmp -> proto = proto;
+    tmp -> ssl = ssl;
     // CRITICAL SECTION START
     pthread_mutex_lock(&(q->tailMutex));
     if(q->tail==NULL && q->head == NULL){
@@ -99,7 +105,7 @@ int job_queue_execute(job_queue_t * const q){
     pthread_mutex_unlock(&(q->headMutex));
     // Execute popped job...
     
-    q->jobFun(tmp->fd,tmp->line);
+    q->jobFun(tmp->fd,tmp->line,tmp->proto,tmp->ssl);
     free(tmp);
     return 0;
 };

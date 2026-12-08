@@ -1,9 +1,11 @@
 #ifndef __http_helper__
 #define __http_helper__
 
-#include "astral_global.h"
+#include "astral_resource.h"
+#include "http_global.h"
+#include "astral_error.h"
 
-// Parse http request and handle it appropriately.
-int handle_http_request(int fd, char* request,pathmap_t * pathmap);
+int http_serve_resource(int const socketFd, astral_resource_t resource);
+void http_serve_error(int const socketFd, astral_error_t const error);
 
 #endif // guard

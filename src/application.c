@@ -26,8 +26,9 @@ int main(int argc, char *argv[]) {
 	int jobQueueCapacity = 1;
 	char* logFileName = NULL;
 	enum SCHEDALG schedalg = FIFO;
+	char isHttps=0;
     
-    while ((c = getopt(argc, argv, "d:p:t:b:s")) != -1)
+    while ((c = getopt(argc, argv, "d:p:t:b:s:g")) != -1)
 	switch (c) {
 	case 'd':
 	    rootDir = optarg;
@@ -49,6 +50,9 @@ int main(int argc, char *argv[]) {
 	case 'l':
 		logFileName = optarg;
 		break;
+	case 'g':
+		isHttps=1;
+		break;
 	default:
 	    fprintf(stderr, "usage: server [-d basedir] [-p port] [-t threads] [-b buffers] [-s schedalg]\n");
 	    exit(1);
@@ -62,7 +66,7 @@ int main(int argc, char *argv[]) {
 		.jobQueueBufferSize=jobQueueCapacity,
 		.schedulerAlgorithm=schedalg,
 		.logFileName=logFileName,
-		.proto=TCPHTTP
+		.proto=isHttps?TCPHTTPS:TCPHTTP
 	};
 	run(conf);
 	

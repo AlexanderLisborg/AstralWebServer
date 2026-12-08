@@ -3,10 +3,6 @@
 
 #include "job_queue.h"
 
-enum PROTOCOL {
-    TCPHTTP,TCPHTTPS
-};
-
 typedef struct server_conf{
     char * const rootDir;
     unsigned int const port; 

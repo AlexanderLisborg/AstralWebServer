@@ -19,4 +19,8 @@ typedef struct pathmap{
 	unsigned int size;
 } pathmap_t;
 
+enum PROTOCOL {
+    TCPHTTP,TCPHTTPS
+};
+
 #endif // Guard

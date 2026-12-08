@@ -28,6 +28,8 @@
     GEN(E_PATHMAP_ENTRY_KEY_IS_EMPTY) \
     GEN(E_PATHMAP_ENTRY_VALUE_IS_EMPTY) \
     GEN(E_MIME_TYPE_NOT_FOUND) \
+    GEN(E_HTTP_HEADER_INVALID) \
+    GEN(E_SSL_ACCEPT_FAILED) \
 
 // All errors should be handled without crashing. (non-fatal)
 // For fatal errors, use enforce.

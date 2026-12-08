@@ -4,11 +4,12 @@
 #include <unistd.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <openssl/ssl.h>
 
 // Read one http request into buffer. Return 0 on success, 
 // -1 on error.
 int read_next_http_request(int const fd, char* const buffer,unsigned int const bufferSize ,unsigned int const nrOfBytesToRead){
-    // TODO: Fix this implementation...
+    // TODO: Fix this implementation... SAME GOES FOR ssl_read_http_request...
     // * It currently just reads the entire socket, if multiple
     // requests are in the socket, it should read one at a time.
     // * Payload should be disregarded when reading requests.
@@ -17,6 +18,11 @@ int read_next_http_request(int const fd, char* const buffer,unsigned int const b
     // code. Exit if error cannot be handled.
     int suc = read(fd,buffer,nrOfBytesToRead);
     enforce(suc>=0,"Failed to read from connection socket.");
+}
+
+int ssl_read_next_http_request(SSL * const ssl, char* const buffer,unsigned int const bufferSize ,unsigned int const nrOfBytesToRead){
+	int res = SSL_read(ssl,buffer,nrOfBytesToRead);
+	enforce(res >= 0, "Failed ssl read.");
 }
 
 // Accept next incoming tcp connection (blocking). Return fd

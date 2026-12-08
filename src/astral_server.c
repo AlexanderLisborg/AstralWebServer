@@ -1,7 +1,10 @@
 #include "astral_server.h"
+#include "astral_global.h"
 #include <stdio.h>
 #include "string.h"
 #include "http_helper.h"
+#include "https_helper.h"
+#include "http_header_parser.h"
 #include "socket_helper.h"
 #include "job_queue.h"
 #include "astral_error.h"
@@ -10,8 +13,8 @@
 #include <sys/socket.h>
 
 int _server_loop_tcphttp(int const listenerSocketFd, job_queue_t * q);
-int _server_loop_tcphttps(int const listenerSocketFd, job_queue_t const * const q);
-void _job_fun(int const fd, char * const readBuffer);
+int _server_loop_tcphttps(int const listenerSocketFd, job_queue_t * q);
+void _job_fun(int const connectionFd, char* request,enum PROTOCOL proto,SSL * ssl);
 void * _thread_handler(void *arg);
 void _set_socket_timeout(int const fd, int const seconds);
 
@@ -61,28 +64,69 @@ int _server_loop_tcphttp(int const listenerSocketFd, job_queue_t * q){
     enforce(readBuffer!=NULL, "Failed malloc.");
     int readBytes = read(connectionSocketFd,readBuffer,MAX_HTTP_REQUEST_SIZE);
     
-    //printf("Read %d bytes : %s \n",readBytes,readBuffer);
     // Blocking enqueue TODO: Pass file size so 
     // Shortest File First scheduling works
-    job_queue_enqueue(q,connectionSocketFd,0xFFFFFFFF,readBuffer);
+    job_queue_enqueue(q,connectionSocketFd,0xFFFFFFFF,readBuffer,TCPHTTP,NULL);
     return 0;
 }
 
-int _server_loop_tcphttps(int const listenerSocketFd, job_queue_t const * const q){
-    printf("Ran loop tcphttps\n");
+int _server_loop_tcphttps(int const listenerSocketFd, job_queue_t * q){
+    int connectionSocketFd = accept_tcp_connection(listenerSocketFd);
+    _set_socket_timeout(connectionSocketFd,3);
+    int tmp = 1;
+    int suc = setsockopt(connectionSocketFd,SOL_SOCKET,SO_LINGER,&tmp,sizeof(tmp));
+    if(suc != 0) printf("Warning, socket option SO_LINGER is unavailable on this operating system. Risk of data loss, nothing to do bout it. Continuing...\n");
+    SSL * ssl;
+    suc = ssl_init(&ssl,connectionSocketFd);
+    if(suc!=0){
+        return suc;
+    }
+
+    char *readBuffer = (char*) malloc(MAX_HTTP_REQUEST_SIZE);
+    enforce(readBuffer!=NULL, "Failed malloc.");
+    int rc = SSL_read(ssl,readBuffer,MAX_HTTP_REQUEST_SIZE);
+    
+    job_queue_enqueue(q,connectionSocketFd,0xFFFFFFFF,readBuffer,TCPHTTPS,ssl);
     return 0;
 }
 
 // Job function for worker threads to execute
-void _job_fun(int const fd, char* const readBuffer){
+void _job_fun(int const connectionFd, char* request,enum PROTOCOL proto,SSL * ssl){
 	pathmapping_t mapping[] = {{"/","./default.html"}}; 
 	pathmap_t pathmap = {mapping,1};
-	handle_http_request(fd,readBuffer,&pathmap);
+
+    switch(proto){
+        http_header_args_t header;
+        astral_resource_t resource;
+        int suc;
+        case TCPHTTP:
+            suc = parse_header(&header,request);
+            if(suc != 0){http_serve_error(connectionFd,suc);return;}
+
+            suc = find_resource(&resource,header.resourceURI,&pathmap);
+            if(suc != 0){http_serve_error(connectionFd,suc);return;}
+
+            suc = http_serve_resource(connectionFd,resource);
+            if(suc != 0){http_serve_error(connectionFd,suc);return;}
+            printf("Served resource %s via http\n",resource.filePath);
+        break;
+        case TCPHTTPS:
+
+            suc = parse_header(&header,request);
+            if(suc != 0){https_serve_error(ssl,suc);return;}
+
+            suc = find_resource(&resource,header.resourceURI,&pathmap);
+            if(suc != 0){https_serve_error(ssl,suc);return;}
+
+            suc = https_serve_resource(ssl,resource);
+            if(suc != 0){https_serve_error(ssl,suc);return;}
+            printf("Served resource %s via https\n",resource.filePath);
+        break;
+    }
 	enforce(
-		fixed_close_socket(fd)==0,
+		fixed_close_socket(connectionFd)==0,
 		"Failed closing socket."
 	);
-	free(readBuffer);
 	return;
 };
 
@@ -90,7 +134,7 @@ void _job_fun(int const fd, char* const readBuffer){
 void * _thread_handler(void *arg){
 	job_queue_t *q = (job_queue_t *) arg;
 	while(1){
-		assert(!job_queue_execute(q)); // Blocked when empty TODO: replace assert with ass 
+		enforce(job_queue_execute(q)==0,"Job queue execute failed."); // Blocked when empty TODO: replace assert with ass 
 	}
 };
 // Straight up kill the socket after some time. (Will cause read errors for blocked
@@ -99,6 +143,7 @@ void _set_socket_timeout(int const fd, int const seconds) {
     struct timeval tv;
     tv.tv_sec  = seconds;
     tv.tv_usec = 0;
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    int suc = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    if(suc!=0)printf("Warning: socket timeout not available on this operating system. Server may not handle dropped connections. Nothing to do bout it, continuing...\n");
     //setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 }

@@ -3,16 +3,23 @@
 
 #include "span.h"
 
-typedef enum http_method{
+enum http_method{
     GET,QUERY,HEAD,POST,PUT,DELETE,CONNECT,OPTIONS,TRACE,PATCH
-} http_method_t;
+};
+
+enum http_encoding{
+    NO_ENCODING,GZIP,BR
+};
+
 
 typedef struct http_header_args{
-    http_method_t method;
+    enum http_method method;
     unsigned char versionMajor;
     unsigned char versionMinor;
     char_span_t resourceURI;
-    
+    enum http_encoding encoding;
+    char* content_type;
+    unsigned int content_length;
     
     // TODO: Implement according to https://httpwg.org/specs/rfc7230.html#request.line
     // A starting point is to implement the parsing of only 

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.31.6)
 project(
     AstralWebServer
     VERSION 1.0
-    DESCRIPTION "Premature optimism is the root of all evil."
+    DESCRIPTION "Premature prematurity is the prema prema root root."
     LANGUAGES C
 )
 
@@ -19,11 +19,13 @@ target_sources(server
         src/astral_error.c
         src/socket_helper.c
         src/http_helper.c
+        src/https_helper.c
         src/astral_server.c
         src/job_queue.c
         src/http_header_parser.c
         src/http_header_factory.c
         src/application.c
+        src/astral_resource.c
     PRIVATE
         FILE_SET HEADERS
         BASE_DIRS include
@@ -31,16 +33,18 @@ target_sources(server
             include/astral_global.h
             include/astral_error.h
             include/http_helper.h
+            include/https_helper.h
             include/socket_helper.h
             include/astral_mime.h
             include/astral_server.h
             include/http_global.h
             include/http_header_factory.h
             include/http_header_parser.h
-            include/https_helper.h
-            
+            include/astral_resource.h
 )
 
+find_package(OpenSSL REQUIRED)
+target_link_libraries(server PRIVATE OpenSSL::SSL)
 
 #add_executable(tester)
 
